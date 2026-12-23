@@ -25,6 +25,57 @@ describe("Testing effect_size functions", {
       minimeta = TRUE
     )
     expect_no_error(dabestr::mean_diff(dabest_mm_obj))
+
+    test_that("BCa CI works when resamples is smaller than sample size", {
+      set.seed(42)
+      large_df <- data.frame(
+        metric = c(stats::rnorm(200, 10, 2), stats::rnorm(100, 12, 2)),
+        group = factor(rep(c("high", "low"), times = c(200, 100)))
+      )
+      dabest_small_r <- dabestr::load(
+        data = large_df, x = group, y = metric,
+        idx = c("high", "low"), resamples = 200
+      )
+
+      for (fn in list(
+        dabestr::mean_diff,
+        dabestr::median_diff,
+        dabestr::cohens_d,
+        dabestr::hedges_g,
+        dabestr::cliffs_delta
+      )) {
+        res <- expect_no_error(fn(dabest_small_r, perm_count = 100))
+        expect_true(is.finite(res$boot_result$bca_ci_low))
+        expect_true(is.finite(res$boot_result$bca_ci_high))
+        expect_lte(res$boot_result$bca_ci_low, res$boot_result$difference)
+        expect_gte(res$boot_result$bca_ci_high, res$boot_result$difference)
+        expect_true(is.finite(res$baseline_ec_boot_result$bca_ci_low))
+        expect_true(is.finite(res$baseline_ec_boot_result$bca_ci_high))
+        expect_lte(res$baseline_ec_boot_result$bca_ci_low, res$baseline_ec_boot_result$difference)
+        expect_gte(res$baseline_ec_boot_result$bca_ci_high, res$baseline_ec_boot_result$difference)
+      }
+
+      prop_df <- data.frame(
+        success = c(stats::rbinom(200, 1, 0.3), stats::rbinom(100, 1, 0.6)),
+        group = factor(rep(c("high", "low"), times = c(200, 100)))
+      )
+      dabest_prop_small_r <- dabestr::load(
+        data = prop_df, x = group, y = success,
+        idx = c("high", "low"), proportional = TRUE, resamples = 200
+      )
+
+      for (fn in list(dabestr::mean_diff, dabestr::cohens_h)) {
+        res_prop <- expect_no_error(fn(dabest_prop_small_r, perm_count = 100))
+        expect_true(is.finite(res_prop$boot_result$bca_ci_low))
+        expect_true(is.finite(res_prop$boot_result$bca_ci_high))
+        expect_lte(res_prop$boot_result$bca_ci_low, res_prop$boot_result$difference)
+        expect_gte(res_prop$boot_result$bca_ci_high, res_prop$boot_result$difference)
+        expect_true(is.finite(res_prop$baseline_ec_boot_result$bca_ci_low))
+        expect_true(is.finite(res_prop$baseline_ec_boot_result$bca_ci_high))
+        expect_lte(res_prop$baseline_ec_boot_result$bca_ci_low, res_prop$baseline_ec_boot_result$difference)
+        expect_gte(res_prop$baseline_ec_boot_result$bca_ci_high, res_prop$baseline_ec_boot_result$difference)
+      }
+    })
   })
 
   describe("Given non-valid params", {

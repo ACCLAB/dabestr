@@ -12,9 +12,11 @@ effsize_boot <- function(
     rep(2, length(data$test))
   )
 
-  bootboot <- function(d, indices, paired) {
-    c <- d[indices[s == 1]]
-    t <- d[indices[s == 2]]
+  is_paired <- paired
+
+  bootboot <- function(d, indices, paired = is_paired) {
+    c <- d[indices[s[indices] == 1]]
+    t <- d[indices[s[indices] == 2]]
 
     return(effect_size_func(c, t, paired))
   }
@@ -86,7 +88,7 @@ get_boot_row <- function(ctrl_measurement, test_measurement, effect_size_func, s
     paired = is_paired
   )
 
-  bootci <- boot::boot.ci(boots, conf = ci / 100, type = c("perc", "bca"))
+  bootci <- boot::boot.ci(boots, conf = ci / 100, type = c("perc", "bca"), paired = is_paired)
 
   boot_row <- list(
     control_group = control_group,
