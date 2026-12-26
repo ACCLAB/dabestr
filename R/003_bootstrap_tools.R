@@ -2,11 +2,35 @@
 #
 # Contains functions `effsize_boot`, `bootstrap`, `bca` and `boot_weighted_row`.
 
+#' Bootstrap an effect size
+#'
+#' @param data A list with control and test measurements.
+#' @param effect_size_func Function computing the effect size for the two groups.
+#' @param reps Number of bootstrap replicates.
+#' @param paired Whether the effect size uses paired measurements.
+#' @param resample_pairs Whether to draw both measurements with the same row
+#'   indices. The baseline error curve needs independent draws even for paired
+#'   effect sizes.
+#'
+#' @return A bootstrap object from [boot::boot()].
+#' @noRd
 effsize_boot <- function(
     data,
     effect_size_func,
     reps = 5000,
-    paired = FALSE) {
+    paired = FALSE,
+    resample_pairs = paired) {
+  if (resample_pairs) {
+    # One row per pair keeps both the bootstrap and BCa jackknife paired.
+    return(boot::boot(
+      data.frame(control = data$control, test = data$test),
+      statistic = function(d, indices, ...) {
+        effect_size_func(d$control[indices], d$test[indices], paired)
+      },
+      R = reps
+    ))
+  }
+
   s <- c(
     rep(1, length(data$control)),
     rep(2, length(data$test))
@@ -83,20 +107,30 @@ get_boot_row <- function(ctrl_measurement, test_measurement, effect_size_func, s
     data = control_test_measurement,
     effect_size_func = effect_size_func,
     reps = reps,
-    paired = is_paired
+    paired = is_paired,
+    # The baseline error curve compares two independent draws of the same group.
+    resample_pairs = is_paired && control_group != test_group
   )
 
-  bootci <- boot::boot.ci(boots, conf = ci / 100, type = c("perc", "bca"))
+  if (is_paired && isTRUE(all(boots$t == boots$t0))) {
+    # Identical differences have a point percentile interval but no BCa acceleration.
+    pct <- rep(boots$t0, 2)
+    bca <- c(NA_real_, NA_real_)
+  } else {
+    bootci <- boot::boot.ci(boots, conf = ci / 100, type = c("perc", "bca"))
+    pct <- bootci$percent[4:5]
+    bca <- bootci$bca[4:5]
+  }
 
   boot_row <- list(
     control_group = control_group,
     test_group = test_group,
     bootstraps = list(as.vector(boots$t)),
     nboots = length(boots$t),
-    bca_ci_low = bootci$bca[4],
-    bca_ci_high = bootci$bca[5],
-    pct_ci_low = bootci$percent[4],
-    pct_ci_high = bootci$percent[5],
+    bca_ci_low = bca[1],
+    bca_ci_high = bca[2],
+    pct_ci_low = pct[1],
+    pct_ci_high = pct[2],
     ci = ci,
     difference = boots$t0,
     weight = weight
